@@ -1,5 +1,18 @@
 # Layers
 
+> **Web-optimised copies.** The GeoJSON files in this folder are slimmed down for the
+> website by [`optimize_layers.py`](./optimize_layers.py): coordinates are rounded to
+> 5 decimals (~1 m), geometries are simplified (tolerance 0–0.001°, see `LAYERS` in
+> the script), and only the attributes used by `index.html` are kept (the attribute
+> tables below describe the full layers). Run it again after the website notebooks
+> rewrite `stations.geojson` or `reservoirs.geojson`:
+>
+> ```bash
+> uv run python docs/layers/optimize_layers.py
+> ```
+>
+> Full-resolution copies are kept locally in `original/` (git-ignored).
+
 ## List of layers
 
 * [_basin_authorities.geoson_](./basin_authorities.geojson): polygon layer of the administritative organization ob basins in Spain.

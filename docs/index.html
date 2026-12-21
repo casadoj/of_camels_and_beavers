@@ -1,87 +1,111 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-    <!-- Google tag (gtag.js) -->
-    <script async src="https://www.googletagmanager.com/gtag/js?id=G-E565MB2DE7"></script>
-    <script>
-    window.dataLayer = window.dataLayer || [];
-    function gtag(){dataLayer.push(arguments);}
-    gtag('js', new Date());
-
-    gtag('config', 'G-E565MB2DE7');
-    </script>
-    
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Interactive map of CAMELS-ES (gauging stations) and BEAVERS-ES (reservoirs): daily hydrological datasets for Spain.">
     <title>Camels & Beavers</title>
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link rel="icon" type="image/png" href="img/favicon.png">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+    <!-- Google Analytics is loaded by loadAnalytics() only after the visitor accepts
+         analytics cookies (see the consent banner below). -->
     <style>
-        body, html { 
-            margin: 0; 
-            gap: 0; 
+        :root {
+            --primary: #007bff;
+            --primary-dark: #0056b3;
+            --title: #1e3a8a;
+            --water: #3388ff;
+            --text: #333;
+            --muted: #666;
+            --border: #e2e8f0;
+            --panel-bg: rgba(255, 255, 255, 0.92);
+            --radius: 10px;
+            --shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
+            --font: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+        }
+
+        html, body {
+            margin: 0;
             height: 100%;
             width: 100%;
-            font-family: sans-serif;
+            font-family: var(--font);
+            color: var(--text);
         }
-        #map { 
+        [hidden] { display: none !important; }
+
+        #map {
             position: absolute;
-            top: 0;
-            bottom: 0;
-            width: 100%; 
-            z-index: 1; 
+            inset: 0;
+            z-index: 1;
         }
-        /* Grayscale filter for Leaflet tile layer container */
-        .grayscale-map .leaflet-tile-container {
-            filter: grayscale(100%);
-            -webkit-filter: grayscale(100%);
-        }
-        #sidebar { 
+        .leaflet-container { font-family: var(--font); }
+        /* Grayscale filter for the grayscale OpenStreetMap base layer */
+        .grayscale-map .leaflet-tile-container { filter: grayscale(100%); }
+
+        /* ---------- Sidebar ---------- */
+        #sidebar {
             position: fixed;
             top: 50%;
             left: 20px;
             transform: translateY(-50%);
-            width: 165px;
+            width: 200px;
+            box-sizing: border-box;
             max-height: 85vh;
-            background: rgba(255, 255, 255, 0.9);
-            padding: 15px; 
-            border-radius: 10px;
-            box-shadow: 0 2px 10px rgba(0,0,0,0.2);
             overflow-y: auto;
-            pointer-events: auto;
+            background: var(--panel-bg);
+            padding: 15px;
+            border-radius: var(--radius);
+            box-shadow: var(--shadow);
             z-index: 1000;
-            font-family: Arial, Helvetica, sans-serif;
+            font-size: 13px;
         }
-        #sidebar h3 {
-            /* Layout & Alignment */
+        #sidebar h1 {
             display: flex;
             align-items: center;
             gap: 6px;
-            margin-top: 0;
-            margin-bottom: 12px;
+            margin: 0 0 12px;
             padding-bottom: 12px;
-            border-bottom: 2px solid #e2e8f0;
-            /* Typography & Color */
-            color: #1e3a8a;
+            border-bottom: 2px solid var(--border);
+            color: var(--title);
             font-size: 1.1rem;
             font-weight: 700;
             letter-spacing: -0.3px;
         }
         .sidebar-logo {
-            width: 80px;
-            height: 80px;
+            width: 72px;
+            height: 72px;
             object-fit: contain;
             flex-shrink: 0;
         }
-        #search-container {
-            margin-bottom: 10px;
-            position: relative;
+        #sidebar-toggle {
+            display: none; /* only shown on small screens */
+            margin-left: auto;
+            border: 1px solid var(--border);
+            background: white;
+            border-radius: 6px;
+            width: 32px;
+            height: 32px;
+            font-size: 16px;
+            cursor: pointer;
+            align-items: center;
+            justify-content: center;
+            color: var(--title);
         }
-        #station-search {
+
+        .control {
             width: 100%;
             box-sizing: border-box;
             padding: 7px;
             border: 1px solid #bbb;
             border-radius: 5px;
+            font: inherit;
             font-size: 12px;
+            background: white;
+            color: #000;
         }
+        .control:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 2px rgba(0, 123, 255, 0.2); }
+
+        #search-container { margin-bottom: 10px; position: relative; }
         #search-results {
             position: absolute;
             left: 0;
@@ -89,819 +113,1116 @@
             background: white;
             border: 1px solid #ccc;
             border-top: none;
-            max-height: 180px;
+            max-height: 200px;
             overflow-y: auto;
-            display: none;
             z-index: 2000;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
         }
-        .search-item {
-            padding: 6px 10px;
-            cursor: pointer;
-            font-size: 12px;
-        }
-        .search-item:hover {
-            background: #e8f4ff;
-        }
+        .search-item { padding: 6px 10px; cursor: pointer; font-size: 12px; }
+        .search-item em { color: var(--muted); }
+        .search-item:hover, .search-item.active { background: #e8f4ff; }
+        .search-empty { padding: 6px 10px; font-size: 12px; color: var(--muted); }
 
-        #basin-container {
-            margin-bottom: 12px;
-        }
-        #basin-select {
-            width: 100%;
-            box-sizing: border-box;
-            padding: 7px;
-            border: 1px solid #bbb;
-            border-radius: 5px;
-            font-size: 12px;
-            background-color: white;
-            cursor: pointer;
-            color: #000;
-        }
-        #basin-select:focus {
-            outline: none;
-            border-color: #007bff;
-        }
+        #basin-container { margin-bottom: 12px; }
+        #basin-select { cursor: pointer; }
 
-        /* Merged Legend Styles */
+        /* ---------- Variable selector + legend ---------- */
         #legend-container {
-            font: 12px/18px Arial, Helvetica, sans-serif;
-            color: #333;
+            font-size: 12px;
             line-height: 18px;
             border-top: 1px solid #ddd;
             padding-top: 10px;
         }
-        #legend-container i {
-            width: 15px;
-            height: 15px;
-            float: left;
-            margin-right: 8px;
-            opacity: 0.9;
-            border-radius: 3px;
-            border: 1px solid rgba(0,0,0,0.1);
+        .legend-selector { margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px solid #ccc; }
+        .group-title {
+            display: block;
+            font-size: 11px;
+            text-transform: uppercase;
+            color: var(--muted);
+            font-weight: 700;
+            margin-bottom: 2px;
         }
-        .legend-selector {
-            margin-bottom: 8px;
-            padding-bottom: 8px;
-            border-bottom: 1px solid #ccc;
+        .group-subtitle {
+            display: block;
+            font-size: 10px;
+            text-transform: uppercase;
+            color: var(--muted);
+            margin: 4px 0 2px;
         }
+        .selector-group + .selector-group { margin-top: 6px; }
         .legend-selector label {
             display: block;
             cursor: pointer;
-            font-weight: normal;
             margin: 2px 0;
-            font-size: 11px;
+            font-size: 12px;
+            font-weight: 600;
         }
-        .legend-selector input {
-            margin-right: 5px;
-            vertical-align: middle;
-        }
-        /* Styles for dataset selection buttons */
-        .dataset-btn-group {
-            display: flex;
-            gap: 3px;
-            margin: 4px 0 8px 0;
-            transition: opacity 0.2s ease;
-        }
-        .dataset-btn-group.inactive {
-            opacity: 0.4;
-        }
+        .legend-selector input { margin: 0 5px 0 0; vertical-align: middle; }
+
+        .dataset-btn-group { display: flex; gap: 3px; margin: 4px 0 8px; transition: opacity 0.2s ease; }
+        .dataset-btn-group.inactive { opacity: 0.4; }
         .dataset-btn {
             flex: 1;
             padding: 3px 2px;
+            font: inherit;
             font-size: 9px;
-            font-weight: bold;
-            border: 1px solid #007bff;
+            font-weight: 700;
+            border: 1px solid var(--primary);
             background: white;
-            color: #007bff;
+            color: var(--primary);
             border-radius: 3px;
             cursor: pointer;
             transition: all 0.2s ease;
-            text-align: center;
         }
-        .dataset-btn.active, .dataset-btn:hover {
-            background: #007bff;
-            color: white;
-        }
+        .dataset-btn.active, .dataset-btn:hover { background: var(--primary); color: white; }
 
+        .legend-title { font-weight: 700; }
+        .legend-grid { column-count: 2; column-gap: 8px; margin-top: 4px; }
+        .legend-item { display: flex; align-items: center; margin-bottom: 2px; break-inside: avoid; font-size: 11px; }
+        .legend-swatch {
+            width: 15px;
+            height: 15px;
+            margin-right: 8px;
+            flex-shrink: 0;
+            border-radius: 3px;
+            border: 1px solid rgba(0, 0, 0, 0.15);
+            opacity: 0.9;
+        }
+        .legend-swatch.empty { background: white; border: 1px dashed #999; }
+        .legend-nodata { margin-top: 4px; }
+
+        /* ---------- Map labels ---------- */
         .station-label, .reservoir-label {
             background: transparent !important;
             border: none !important;
             box-shadow: none !important;
-            font-weight: bold;
+            font-weight: 700;
             font-size: 13px;
             text-shadow: -1px -1px 0 #fff, 1px -1px 0 #fff, -1px 1px 0 #fff, 1px 1px 0 #fff;
             pointer-events: none;
         }
         .station-label { color: black; }
-        .reservoir-label { color: #3388ff; }
+        .reservoir-label { color: var(--water); }
         .station-label::before, .reservoir-label::before { display: none !important; }
 
-        #github-logo { position: absolute; bottom: 20px; left: 20px; z-index: 1001; opacity: 0.9; }
-        #youtube-logo { position: absolute; bottom: 20px; left: 65px; z-index: 1001; opacity: 0.9; }
-        #zenodo-logo { position: absolute; bottom: 22px; left: 110px; z-index: 1001; opacity: 0.9; }
-        #github-logo:hover, #youtube-logo:hover, #zenodo-logo:hover { opacity: 1; transform: scale(1.05); }
-        #github-logo img, #youtube-logo img { width: 40px; height: 40px; }
-        #zenodo-logo img { width: 80px; height: 36px; }
+        /* ---------- Popups ---------- */
+        .popup-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+        .popup-header img { height: 32px; width: auto; object-fit: contain; }
+        .popup-row { display: flex; justify-content: space-between; gap: 12px; margin: 1px 0; }
+        .popup-label { color: #555; }
+        .popup-value { font-weight: 500; text-align: right; }
+        .popup-section { font-size: 0.9em; font-weight: 700; margin-top: 2px; }
+        .popup-sep { margin: 4px 0; border: 0; border-top: 1px solid #ddd; }
+        .leaflet-popup-content a.ts-btn {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            margin-top: 6px;
+            padding: 6px 10px;
+            background-color: var(--primary);
+            color: #fff;
+            font-size: 11px;
+            font-weight: 600;
+            text-decoration: none;
+            border-radius: 4px;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+            transition: background-color 0.15s ease;
+        }
+        .leaflet-popup-content a.ts-btn:hover { background-color: var(--primary-dark); }
+
+        /* ---------- Footer links ---------- */
+        #footer-links {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            z-index: 1001;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        #footer-links a.logo-link { opacity: 0.9; transition: transform 0.15s ease, opacity 0.15s ease; }
+        #footer-links a.logo-link:hover { opacity: 1; transform: scale(1.05); }
+        #footer-links img { display: block; height: 40px; width: auto; }
+        #footer-links img.zenodo { height: 36px; }
+        #privacy-link {
+            font-size: 11px;
+            color: var(--text);
+            background: var(--panel-bg);
+            padding: 2px 6px;
+            border-radius: 4px;
+            text-decoration: none;
+            border: 0;
+            cursor: pointer;
+            font-family: inherit;
+        }
+        #privacy-link:hover { text-decoration: underline; }
+
+        /* ---------- Loading indicator ---------- */
+        #loading {
+            position: fixed;
+            top: 12px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 1500;
+            background: var(--panel-bg);
+            padding: 6px 14px;
+            border-radius: 999px;
+            box-shadow: var(--shadow);
+            font-size: 12px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        #loading .spinner {
+            width: 12px;
+            height: 12px;
+            border: 2px solid var(--border);
+            border-top-color: var(--primary);
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+        }
+        #loading.error { color: #b40426; }
+        #loading.error .spinner { display: none; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* ---------- Email modal, consent banner, privacy dialog ---------- */
+        .modal-backdrop {
+            position: fixed;
+            inset: 0;
+            z-index: 2500;
+            background: rgba(15, 23, 42, 0.45);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+        }
+        .modal, #privacy-dialog {
+            background: white;
+            border-radius: var(--radius);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+            padding: 20px 22px;
+            max-width: 420px;
+            width: 100%;
+            box-sizing: border-box;
+            font-size: 14px;
+            line-height: 1.45;
+        }
+        .modal h2, #privacy-dialog h2 { margin: 0 0 8px; font-size: 1.15rem; color: var(--title); }
+        .modal p { margin: 0 0 10px; }
+        .modal .hint { font-size: 12px; color: var(--muted); }
+        .modal input { font-size: 14px; margin-bottom: 4px; }
+        .modal .error-msg { color: #b40426; font-size: 12px; min-height: 16px; margin-bottom: 6px; }
+        .btn {
+            font: inherit;
+            font-size: 13px;
+            font-weight: 600;
+            padding: 7px 14px;
+            border-radius: 5px;
+            border: 1px solid var(--primary);
+            cursor: pointer;
+            background: white;
+            color: var(--primary);
+        }
+        .btn.primary { background: var(--primary); color: white; }
+        .btn.primary:hover { background: var(--primary-dark); }
+        .btn-row { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+
+        #consent-banner {
+            position: fixed;
+            bottom: 16px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 3000; /* above the email modal, so it stays usable */
+            background: white;
+            border-radius: var(--radius);
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+            padding: 12px 16px;
+            width: min(560px, calc(100vw - 32px));
+            box-sizing: border-box;
+            font-size: 13px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+        #consent-banner p { margin: 0; flex: 1 1 260px; }
+        .link-btn { background: none; border: 0; padding: 0; color: var(--primary); text-decoration: underline; cursor: pointer; font: inherit; }
+
+        #privacy-dialog { border: 0; max-width: 520px; }
+        #privacy-dialog::backdrop { background: rgba(15, 23, 42, 0.45); }
+        #privacy-dialog h3 { font-size: 0.95rem; margin: 12px 0 4px; }
+        #privacy-dialog p { margin: 0 0 6px; font-size: 13px; }
+        #privacy-status { font-size: 12px; color: var(--muted); margin: 10px 0; }
+
+        /* ---------- Small screens ---------- */
+        @media (max-width: 700px) {
+            #sidebar {
+                top: 10px;
+                left: 10px;
+                transform: none;
+                width: min(260px, calc(100vw - 70px));
+                max-height: calc(100vh - 110px);
+                padding: 10px;
+            }
+            #sidebar h1 { font-size: 1rem; margin: 0; padding: 0; border-bottom: none; }
+            #sidebar.open h1 { margin-bottom: 10px; padding-bottom: 10px; border-bottom: 2px solid var(--border); }
+            .sidebar-logo { width: 40px; height: 40px; }
+            #sidebar-toggle { display: inline-flex; }
+            #sidebar:not(.open) .sidebar-body { display: none; }
+            #footer-links { bottom: 12px; left: 10px; }
+            #footer-links img { height: 32px; }
+            #footer-links img.zenodo { height: 28px; }
+            #loading { top: auto; bottom: 60px; }
+        }
     </style>
 </head>
 <body>
 
-    <div id="sidebar">
-        <!-- <h3>Of Camels and Beavers</h3> -->
-
-        <h3 class="sidebar-title">
-            <img src="img/logo_ocab_small.png" alt="Logo" class="sidebar-logo">
+    <aside id="sidebar" aria-label="Map controls">
+        <h1>
+            <img src="img/logo_ocab_small.png" alt="" class="sidebar-logo" width="72" height="72">
             <span>Of Camels and Beavers</span>
-        </h3>
+            <button id="sidebar-toggle" type="button" aria-expanded="false" aria-controls="sidebar-body" title="Show/hide controls">☰</button>
+        </h1>
 
-        <div id="search-container">
-            <input
-                id="station-search"
-                type="text"
-                placeholder="Search station or reservoir"
-                autocomplete="off">
-            <div id="search-results"></div>
+        <div class="sidebar-body" id="sidebar-body">
+            <div id="search-container">
+                <input id="station-search" class="control" type="search"
+                       placeholder="Search station or reservoir" autocomplete="off"
+                       aria-label="Search station or reservoir by ID, name or river"
+                       role="combobox" aria-expanded="false" aria-controls="search-results">
+                <div id="search-results" role="listbox" hidden></div>
+            </div>
+
+            <div id="basin-container">
+                <select id="basin-select" class="control" aria-label="Zoom to basin authority">
+                    <option value="" disabled selected>Select basin authority</option>
+                </select>
+            </div>
+
+            <div id="legend-container">
+                <div class="legend-selector">
+                    <div class="selector-group">
+                        <span class="group-title">Climatology</span>
+                        <span class="group-subtitle">Meteorology</span>
+                        <div class="dataset-btn-group inactive" id="dataset-buttons">
+                            <button type="button" class="dataset-btn active" data-dataset="rocio">ROCIO-IBEB</button>
+                            <button type="button" class="dataset-btn" data-dataset="cerra">CERRA</button>
+                            <button type="button" class="dataset-btn" data-dataset="emo">EMO1</button>
+                        </div>
+                        <label><input type="radio" name="mode" value="precip_mm"> Precipitation</label>
+                        <label><input type="radio" name="mode" value="temp_degC"> Temperature</label>
+                        <label><input type="radio" name="mode" value="pet_mm"> PET</label>
+
+                        <span class="group-subtitle">Hydrology</span>
+                        <label><input type="radio" name="mode" value="discharge_mm" checked> Discharge</label>
+                    </div>
+                    <div class="selector-group">
+                        <span class="group-title">Performance</span>
+                        <label><input type="radio" name="mode" value="NSE"> NSE</label>
+                        <label><input type="radio" name="mode" value="KGE"> KGE</label>
+                        <label><input type="radio" name="mode" value="Beta-KGE"> Bias</label>
+                        <label><input type="radio" name="mode" value="Alpha-NSE"> Variability</label>
+                        <label><input type="radio" name="mode" value="Pearson-r"> Correlation</label>
+                    </div>
+                </div>
+                <div id="legend-scale"></div>
+            </div>
         </div>
-
-        <div id="basin-container">
-            <select id="basin-select">
-                <option value="" disabled selected>Select basin authority</option>
-            </select>
-        </div>
-
-        <!-- Merged Legend Target -->
-        <div id="legend-container"></div>
-    </div>
+    </aside>
 
     <div id="map"></div>
 
+    <div id="loading" role="status" aria-live="polite">
+        <span class="spinner"></span><span id="loading-text">Loading map layers…</span>
+    </div>
+
+    <nav id="footer-links" aria-label="External links">
+        <a class="logo-link" href="https://github.com/casadoj/of_camels_and_beavers" target="_blank" rel="noopener noreferrer" title="GitHub Repository">
+            <img src="img/github_logo_white.png" alt="GitHub repository" width="40" height="40">
+        </a>
+        <!-- Tutorial video: hidden until a real video ID replaces YOUR_VIDEO_ID -->
+        <a class="logo-link" id="youtube-link" href="https://www.youtube.com/watch?v=YOUR_VIDEO_ID" target="_blank" rel="noopener noreferrer" title="Watch Tutorial" hidden>
+            <img src="img/youtube_logo_white.png" alt="Tutorial video" width="40" height="40">
+        </a>
+        <a class="logo-link" href="https://zenodo.org/records/15040948" target="_blank" rel="noopener noreferrer" title="CAMELS-ES v1">
+            <img class="zenodo" src="img/zenodo_logo_white.png" alt="Zenodo dataset" width="94" height="36">
+        </a>
+        <button type="button" id="privacy-link">Privacy</button>
+    </nav>
+
+    <!-- Mandatory email (pre-filled in the feedback form of the time-series pages) -->
+    <div id="email-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="email-title" hidden>
+        <form class="modal" id="email-form" novalidate>
+            <h2 id="email-title">Welcome to the CAMELS-ES and BEAVERS-ES Explorer!</h2>
+            <p>Please enter your email to begin contributing.</p>
+            <input id="email-input" class="control" type="email" required autocomplete="email" placeholder="name@example.org" aria-describedby="email-error email-hint">
+            <div class="error-msg" id="email-error" aria-live="polite"></div>
+            <p class="hint" id="email-hint">Your email is stored only in this browser and is pre-filled in the
+                feedback form of the time-series pages; it reaches us only if you submit that form.
+                <button type="button" class="link-btn" data-open-privacy>Privacy</button></p>
+            <div class="btn-row"><button type="submit" class="btn primary">Continue</button></div>
+        </form>
+    </div>
+
+    <!-- Analytics consent -->
+    <div id="consent-banner" role="region" aria-label="Cookie consent" hidden>
+        <p>We would like to use Google Analytics cookies to count visits. They are only set if you accept.
+            <button type="button" class="link-btn" data-open-privacy>More information</button></p>
+        <div class="btn-row">
+            <button type="button" class="btn" data-consent="denied">Reject</button>
+            <button type="button" class="btn primary" data-consent="granted">Accept</button>
+        </div>
+    </div>
+
+    <dialog id="privacy-dialog" aria-labelledby="privacy-title">
+        <h2 id="privacy-title">Privacy</h2>
+        <h3>Analytics cookies</h3>
+        <p>If you accept, this map page loads Google Analytics (Google LLC), which sets cookies
+            (<code>_ga</code>, <code>_ga_*</code>) to count visits and pages viewed. If you reject or
+            don't choose, Google Analytics is not loaded on this page.</p>
+        <h3>Email</h3>
+        <p>The email you enter is saved in your browser's local storage and pre-filled in the Google
+            Forms feedback form of the time-series pages. It is sent to us only when you submit that
+            form. You can remove it by clearing this site's data in your browser.</p>
+        <h3>Contact</h3>
+        <p>Questions: open an issue in the
+            <a href="https://github.com/casadoj/of_camels_and_beavers/issues" target="_blank" rel="noopener noreferrer">GitHub repository</a>.</p>
+        <div id="privacy-status"></div>
+        <div class="btn-row">
+            <button type="button" class="btn" data-consent="denied">Reject analytics</button>
+            <button type="button" class="btn" data-consent="granted">Accept analytics</button>
+            <button type="button" class="btn primary" id="privacy-close">Close</button>
+        </div>
+    </dialog>
+
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script>
-        // Disable default zoom control during initialization
-        var map = L.map('map', { zoomControl: false }).setView([40.4167, -5], 6);
+    'use strict';
 
-        // Standard OpenStreetMap
-        var standard = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-            attribution: '&copy; OpenStreetMap contributors'
+    // =====================================================================
+    // Configuration
+    // =====================================================================
+    const GA_ID = 'G-E565MB2DE7';
+    const ZOOM = { stationLabels: 10, reservoirLabels: 11, smallRivers: 11, subbasinMax: 12 };
+    const DATASET_LABELS = { rocio: 'ROCIO-IBEB', cerra: 'CERRA', emo: 'EMO1' };
+    const meteoVariables = ['precip_mm', 'temp_degC', 'pet_mm'];
+    const performanceMetrics = ['NSE', 'KGE', 'Beta-KGE', 'Alpha-NSE', 'Pearson-r'];
+    const NO_DATA_COLOR = '#cccccc';
+    const SUBBASIN_STYLE = { color: 'maroon', weight: 2, fillColor: 'maroon', fillOpacity: 0.2 };
+
+    // Colour classes: a value v gets colors[i] for the largest i with v >= grades[i].
+    const symbologyConfig = {
+        discharge_mm: {
+            label: 'Discharge [mm/yr]',
+            grades: [0, 50, 100, 150, 200, 300, 400, 600, 800, 1000, 1500, 2000],
+            colors: ['#fde725', '#b5de2b', '#6ece58', '#35b779', '#1f9e89', '#26828e', '#31688e', '#3b528b', '#453781', '#482677', '#481569', '#440154']
+        },
+        precip_mm: {
+            label: 'Precipitation [mm/yr]',
+            grades: [200, 300, 400, 500, 600, 700, 800, 900, 1000, 1200, 1400],
+            colors: ['#f7fbff', '#e3eef9', '#cfe1f2', '#b5d4e9', '#93c3df', '#6daed5', '#4b97c9', '#2f7ebc', '#1864aa', '#0a4a90', '#08306b']
+        },
+        temp_degC: {
+            label: 'Temperature [°C]',
+            grades: [2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22],
+            colors: ['#fff5f0', '#fee0d2', '#fcbba1', '#fc9272', '#fb6a4a', '#ef3b2c', '#cb181d', '#a50f15', '#8b0000', '#67000d', '#3f0007']
+        },
+        pet_mm: {
+            label: 'PET [mm/yr]',
+            grades: [400, 500, 600, 700, 800, 900, 1000, 1100, 1200, 1300, 1400],
+            colors: ['#ffffd4', '#feeaa1', '#fed363', '#fdb42f', '#f99214', '#f16e07', '#e14b03', '#c63102', '#a51e01', '#7f0f01', '#540601']
+        },
+        NSE: {
+            label: 'NSE [-]',
+            grades: [-1.0, 0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1],
+            colors: ['#9e0142', '#d53e4f', '#f46d43', '#fdae61', '#fee08b', '#ffffbf', '#e6f598', '#abdda4', '#66c2a5', '#3288bd', '#5e4fa2', '#3e2182']
+        },
+        KGE: {
+            label: 'KGE [-]',
+            grades: [-0.41, -0.2, 0.0, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1],
+            colors: ['#9e0142', '#d53e4f', '#f46d43', '#fdae61', '#fee08b', '#ffffbf', '#e6f598', '#abdda4', '#66c2a5', '#3288bd', '#5e4fa2', '#3e2182']
+        },
+        'Beta-KGE': {
+            label: 'Bias [-]',
+            grades: [0.0, 0.2, 0.4, 0.6, 0.8, 0.95, 1.05, 1.2, 1.4, 1.6, 1.8, 2.0],
+            colors: ['#b40426', '#ce464a', '#e57a6f', '#f4ac9b', '#fadacb', '#ffffff', '#d5e1f9', '#b9caf4', '#90aff1', '#6590e3', '#3b6bc7', '#1a2da3']
+        },
+        'Alpha-NSE': {
+            label: 'Variability [-]',
+            grades: [0.0, 0.2, 0.4, 0.6, 0.8, 0.95, 1.05, 1.2, 1.4, 1.6, 1.8, 2.0],
+            colors: ['#b40426', '#ce464a', '#e57a6f', '#f4ac9b', '#fadacb', '#ffffff', '#d5e1f9', '#b9caf4', '#90aff1', '#6590e3', '#3b6bc7', '#1a2da3']
+        },
+        'Pearson-r': {
+            label: 'Correlation [-]',
+            grades: [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0],
+            colors: ['#9e0142', '#d53e4f', '#f46d43', '#fdae61', '#fee08b', '#ffffbf', '#e6f598', '#abdda4', '#66c2a5', '#3288bd', '#5e4fa2']
+        }
+    };
+
+    const state = { variable: 'discharge_mm', dataset: 'rocio' };
+
+    // =====================================================================
+    // Small helpers
+    // =====================================================================
+    function toTitleCase(str) {
+        if (!str) return '';
+        return String(str).toLowerCase().replace(/(^|\s|-)\p{L}/gu, s => s.toUpperCase());
+    }
+
+    function escapeHtml(value) {
+        return String(value).replace(/[&<>"']/g, c => (
+            { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
+        ));
+    }
+
+    function isMissing(v) {
+        return v === null || v === undefined || v === '' || Number.isNaN(Number(v));
+    }
+
+    /** Format a number with fixed decimals (optionally scaled); 'N/A' if missing. */
+    function fmt(v, decimals, scale = 1) {
+        return isMissing(v) ? 'N/A' : (Number(v) * scale).toFixed(decimals);
+    }
+
+    function withUnit(text, unit) {
+        return text === 'N/A' ? text : `${text} ${unit}`;
+    }
+
+    function textOr(v) {
+        return (v === null || v === undefined || v === '') ? 'N/A' : escapeHtml(v);
+    }
+
+    function isMobile() {
+        return window.matchMedia('(max-width: 700px)').matches;
+    }
+
+    function featureId(props) {
+        return String(props.ID || props.id || 'ID');
+    }
+
+    async function loadJSON(url) {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
+        return res.json();
+    }
+
+    // =====================================================================
+    // Map, base layers and panes
+    // =====================================================================
+    const map = L.map('map', { zoomControl: false }).setView([40.4167, -5], 6);
+    const osmAttribution = '&copy; OpenStreetMap contributors';
+
+    const standard = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: osmAttribution
+    });
+    const standardGrayscale = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: osmAttribution,
+        className: 'grayscale-map'
+    }).addTo(map);
+    const relief = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', {
+        maxZoom: 18,
+        attribution: 'Tiles &copy; Esri &mdash; Esri, DeLorme, NAVTEQ, TomTom, Intermap, iPC, USGS, FAO, NPS, NRCAN, GeoBase, Kadaster NL, Ordnance Survey, Esri Japan, METI, Esri China (Hong Kong), swisstopo, MapmyIndia, &copy; OpenStreetMap contributors'
+    });
+    const aerial = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+        maxZoom: 18,
+        attribution: 'Tiles &copy; Esri &mdash; Source: Esri, i-cubed, USDA, USGS, AEX, GeoEye, Getmapping, Aerogrid, IGN, IGP, UPR-EGP, and the GIS User Community'
+    });
+
+    L.control.layers(
+        { Standard: standard, Grayscale: standardGrayscale, Relief: relief, Aerial: aerial },
+        null,
+        { position: 'topright' }
+    ).addTo(map);
+    L.control.zoom({ position: 'bottomright' }).addTo(map);
+
+    // Drawing order (higher z-index on top).
+    const PANES = {
+        basinPane: 200, subbasinPane: 300, riverSmallPane: 350,
+        riverPane: 400, reservoirPane: 450, stationPane: 500
+    };
+    Object.entries(PANES).forEach(([name, z]) => {
+        map.createPane(name).style.zIndex = z;
+    });
+
+    // Heavy, non-interactive layers are drawn on a <canvas> (one bitmap) instead of
+    // thousands of SVG elements, which is much faster. Their panes ignore the mouse,
+    // so clicks reach the stations/reservoirs and the map underneath.
+    const canvasRenderers = {};
+    ['basinPane', 'riverSmallPane', 'riverPane'].forEach(pane => {
+        map.getPane(pane).style.pointerEvents = 'none';
+        canvasRenderers[pane] = L.canvas({ pane: pane });
+    });
+
+    // =====================================================================
+    // Symbology
+    // =====================================================================
+    /** Value of the active variable; meteo variables depend on the dataset. */
+    function getActiveProperty(props, variable = state.variable, dataset = state.dataset) {
+        // Reservoirs have outflow_mm instead of discharge_mm
+        let targetVar = variable;
+        if (variable === 'discharge_mm' && props && !('discharge_mm' in props) && ('outflow_mm' in props)) {
+            targetVar = 'outflow_mm';
+        }
+        const key = meteoVariables.includes(targetVar) ? `${targetVar}_${dataset}` : targetVar;
+        const raw = props[key];
+        return isMissing(raw) ? null : Number(raw);
+    }
+
+    function getStationColor(d, variable) {
+        if (d === null || d === undefined || Number.isNaN(d)) {
+            return performanceMetrics.includes(variable) ? 'transparent' : NO_DATA_COLOR;
+        }
+        const config = symbologyConfig[variable];
+        if (!config) return NO_DATA_COLOR;
+        for (let i = config.grades.length - 1; i >= 0; i--) {
+            if (d >= config.grades[i]) return config.colors[i];
+        }
+        return config.colors[0];
+    }
+
+    function getReservoirColor(props) {
+        const val = getActiveProperty(props);
+        return val === null ? 'transparent' : getStationColor(val, state.variable);
+    }
+
+    // =====================================================================
+    // Popups (built lazily, only when opened)
+    // =====================================================================
+    const row = (label, value) =>
+        `<div class="popup-row"><span class="popup-label">${label}:</span><span class="popup-value">${value}</span></div>`;
+    const SEP = '<hr class="popup-sep">';
+    const period = p => (isMissing(p.start) && isMissing(p.end))
+        ? 'N/A' : `${textOr(p.start)}-${textOr(p.end)}`;
+
+    const KINDS = {
+        station: {
+            logo: 'img/logo_CAMEL.png',
+            logoAlt: 'CAMELS-ES',
+            folder: 'stations',
+            label: 'station',
+            info: p => [
+                row('Catchment', withUnit(fmt(p.catch_skm, 1), 'km²'))
+            ],
+            hydrology: p => [
+                row('Discharge', withUnit(fmt(p.discharge_mm, 0), 'mm/yr')),
+                row('Period', period(p)),
+                row('Regime', textOr(p.regime))
+            ]
+        },
+        reservoir: {
+            logo: 'img/logo_BEAVER.png',
+            logoAlt: 'BEAVERS-ES',
+            folder: 'reservoirs',
+            label: 'reservoir',
+            info: p => [
+                row('Catchment', withUnit(fmt(p.catch_skm, 1), 'km²')),
+                row('Capacity', withUnit(fmt(p.cap_mcm, 1), 'hm³'))
+            ],
+            hydrology: p => [
+                row('Filling', withUnit(fmt(p.filling, 1, 100), '%')),
+                row('Outflow', withUnit(fmt(p.outflow_mm, 0), 'mm/yr')),
+                row('Period', period(p)),
+                row('Use', textOr(p.main_use))
+            ]
+        }
+    };
+
+    function buildPopup(props, kind) {
+        const k = KINDS[kind];
+        const id = escapeHtml(featureId(props));
+        const name = escapeHtml(toTitleCase(props.name || props.NAME || 'Unknown'));
+        const river = escapeHtml(toTitleCase(props.river || 'Unknown'));
+        const basin = escapeHtml(toTitleCase(props.basin || 'Unknown'));
+        const meteo = v => getActiveProperty(props, v, state.dataset);
+
+        return `
+            <div class="popup-header">
+                <strong>${id} - ${name}</strong>
+                <img src="${k.logo}" alt="${k.logoAlt}">
+            </div>
+            ${row('River', `${river} (${basin})`)}
+            ${k.info(props).join('')}
+            ${SEP}
+            <div class="popup-section">Meteorology (${DATASET_LABELS[state.dataset]})</div>
+            ${row('Precipitation', withUnit(fmt(meteo('precip_mm'), 0), 'mm/yr'))}
+            ${row('Temperature', withUnit(fmt(meteo('temp_degC'), 1), '°C'))}
+            ${row('PET', withUnit(fmt(meteo('pet_mm'), 0), 'mm/yr'))}
+            ${SEP}
+            <div class="popup-section">Hydrology</div>
+            ${k.hydrology(props).join('')}
+            ${SEP}
+            <div class="popup-section">Performance</div>
+            ${row('NSE', fmt(props.NSE, 2))}
+            ${row('KGE', fmt(props.KGE, 2))}
+            ${SEP}
+            <a class="ts-btn" href="./timeseries/${k.folder}/plots/${encodeURIComponent(featureId(props))}.html" target="_blank" rel="noopener noreferrer">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
+                </svg>
+                Explore Time Series
+            </a>`;
+    }
+
+    // =====================================================================
+    // Catchment (subbasin) highlight
+    // =====================================================================
+    const subbasinIndex = { station: new Map(), reservoir: new Map() };  // id -> feature
+    const subbasinLoaded = { station: false, reservoir: false };
+    let subbasinLayer = null;
+    let pendingSubbasin = null;   // popup opened before its catchments finished loading
+    let openPopupLayer = null;
+
+    /** Padding for fitBounds that keeps the target clear of the sidebar. */
+    function fitPadding(pad) {
+        const rect = document.getElementById('sidebar').getBoundingClientRect();
+        const left = isMobile() ? pad : Math.max(pad, rect.right + 20);
+        return { paddingTopLeft: [left, pad], paddingBottomRight: [pad, pad] };
+    }
+
+    function clearSubbasin() {
+        if (subbasinLayer) { map.removeLayer(subbasinLayer); subbasinLayer = null; }
+        pendingSubbasin = null;
+    }
+
+    function showSubbasin(kind, id) {
+        clearSubbasin();
+        const feature = subbasinIndex[kind].get(id);
+        if (!feature) {
+            if (!subbasinLoaded[kind]) pendingSubbasin = { kind, id };
+            return;
+        }
+        subbasinLayer = L.geoJSON(feature, { style: SUBBASIN_STYLE, pane: 'subbasinPane', interactive: false }).addTo(map);
+        const bounds = subbasinLayer.getBounds();
+        if (bounds.isValid()) {
+            // Leave room above the catchment for the open popup, so it isn't pushed
+            // off-screen by the zoom.
+            const padding = fitPadding(50);
+            const popup = openPopupLayer && openPopupLayer.getPopup();
+            const popupEl = popup && popup.getElement();
+            const maxTop = map.getSize().y / 2;
+            if (popupEl) padding.paddingTopLeft[1] = Math.min(maxTop, Math.max(50, popupEl.offsetHeight + 30));
+            map.fitBounds(bounds, { ...padding, maxZoom: ZOOM.subbasinMax, animate: true, duration: 1.5 });
+        }
+    }
+
+    // =====================================================================
+    // Layers
+    // =====================================================================
+    const layers = { stations: null, reservoirs: null, smallRivers: null };
+    const searchIndex = [];
+
+    function bindFeature(layer, props, kind) {
+        const id = featureId(props);
+        layer.featureId = id;
+        searchIndex.push({
+            id: id,
+            name: toTitleCase(props.name || props.NAME || (kind === 'reservoir' ? 'Reservoir' : 'Unknown')),
+            river: toTitleCase(props.river || 'Unknown'),
+            layer: layer,
+            type: kind
         });
-        // standard.addTo(map);
+        layer.bindPopup(() => buildPopup(props, kind));
+        layer.on('popupopen', () => { openPopupLayer = layer; showSubbasin(kind, id); });
+        layer.on('popupclose', () => { if (openPopupLayer === layer) openPopupLayer = null; });
+    }
 
-        // Grayscale OpenStreetMap
-        var standardGrayscale = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-            attribution: '&copy; OpenStreetMap contributors',
-            className: 'grayscale-map'
+    function addBasinAuthorities(data) {
+        const basinSelect = document.getElementById('basin-select');
+        const basinItems = [];
+        L.geoJSON(data, {
+            style: { color: 'black', weight: 1.5, fillColor: 'transparent', fillOpacity: 0.1, lineJoin: 'round' },
+            pane: 'basinPane',
+            renderer: canvasRenderers.basinPane,
+            interactive: false,
+            onEachFeature: (feature, layer) => {
+                basinItems.push({ name: toTitleCase(feature.properties.NOM_DEMAR) || 'Unknown Basin', layer: layer });
+            }
+        }).addTo(map);
+
+        basinItems.sort((a, b) => a.name.localeCompare(b.name));
+        basinItems.forEach((item, index) => {
+            basinSelect.add(new Option(item.name, index));
         });
-        standardGrayscale.addTo(map);
-
-        // ESRI relief
-        var relief = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', {
-            maxZoom: 18,
-            attribution: 'Tiles &copy; Esri &mdash; Esri, DeLorme, NAVTEQ, TomTom, Intermap, iPC, USGS, FAO, NPS, NRCAN, GeoBase, Kadaster NL, Ordnance Survey, Esri Japan, METI, Esri China (Hong Kong), swisstopo, MapmyIndia, &copy; OpenStreetMap contributors'
+        basinSelect.addEventListener('change', function () {
+            const item = basinItems[this.value];
+            if (!item) return;
+            if (isMobile()) setSidebarOpen(false);
+            map.fitBounds(item.layer.getBounds(), { ...fitPadding(20), duration: 1.5 });
+            item.layer.bringToFront();
         });
+    }
 
-        // ESRI aerial
-        var aerial = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
-            maxZoom: 18,
-            attribution: 'Tiles &copy; Esri &mdash; Source: Esri, i-cubed, USDA, USGS, AEX, GeoEye, Getmapping, Aerogrid, IGN, IGP, UPR-EGP, and the GIS User Community'
+    function addRivers(data) {
+        L.geoJSON(data, {
+            style: { color: '#3388ff', weight: 1.7, opacity: 0.8, lineJoin: 'round' },
+            pane: 'riverPane',
+            renderer: canvasRenderers.riverPane,
+            interactive: false
+        }).addTo(map);
+    }
+
+    function addSmallRivers(data) {
+        layers.smallRivers = L.geoJSON(data, {
+            style: { color: '#3388ff', weight: 1.0, opacity: 0.7, lineJoin: 'round' },
+            pane: 'riverSmallPane',
+            renderer: canvasRenderers.riverSmallPane,
+            interactive: false
         });
+        updateZoomDependentLayers();
+    }
 
-        // Add base layers control to top-right
-        var baseMaps = {
-            "Standard": standard,
-            "Grayscale": standardGrayscale,
-            "Relief": relief,
-            "Aerial": aerial
-        };
-        L.control.layers(baseMaps, null, { position: 'topright' }).addTo(map);
+    function addStations(data) {
+        layers.stations = L.geoJSON(data, {
+            pointToLayer: (feature, latlng) => L.circleMarker(latlng, {
+                radius: 5, color: 'white', weight: 2, fillOpacity: 1, pane: 'stationPane',
+                fillColor: getStationColor(getActiveProperty(feature.properties), state.variable)
+            }),
+            onEachFeature: (feature, layer) => bindFeature(layer, feature.properties, 'station')
+        }).addTo(map);
+    }
 
-        // Add zoom control directly below base layers control
-        L.control.zoom({ position: 'bottomright' }).addTo(map);
+    function addReservoirs(data) {
+        layers.reservoirs = L.geoJSON(data, {
+            style: feature => ({
+                pane: 'reservoirPane',
+                color: getReservoirColor(feature.properties),
+                weight: 1.5,
+                fillColor: '#3388ff',
+                fillOpacity: 0.5
+            }),
+            onEachFeature: (feature, layer) => bindFeature(layer, feature.properties, 'reservoir')
+        }).addTo(map);
+    }
 
-        var allSubbasinsStations = null;
-        var subbasinStation = null;
-        var allSubbasinsReservoirs = null;
-        var subbasinReservoir = null;
-        var smallRivers = null;
-        var stations = null;
-        var reservoirs = null;
-        const searchIndex = [];
-        
-        map.createPane('basinPane');
-        map.getPane('basinPane').style.zIndex = 200;
-        map.createPane('subbasinPane');
-        map.getPane('subbasinPane').style.zIndex = 300;
-        map.createPane('riverSmallPane');
-        map.getPane('riverSmallPane').style.zIndex = 350;
-        map.createPane('riverPane');
-        map.getPane('riverPane').style.zIndex = 400;
-        map.createPane('reservoirPane');
-        map.getPane('reservoirPane').style.zIndex = 450;
-        map.createPane('stationPane');
-        map.getPane('stationPane').style.zIndex = 500;
-
-        fetch('./layers/stations_basins_web.geojson')
-            .then(res => res.json())
-            .then(data => { allSubbasinsStations = data; })
-            .catch(err => console.error("Error loading subbasins stations:", err));
-
-        fetch('./layers/reservoirs_basins_web.geojson')
-            .then(res => res.json())
-            .then(data => { allSubbasinsReservoirs = data; })
-            .catch(err => console.error("Error loading subbasins reservoirs:", err));
-        
-        fetch('./layers/basin_authorities.geojson')
-            .then(res => res.json())
-            .then(data => {
-                const basinSelect = document.getElementById('basin-select');
-                let basinItems = [];
-
-                L.geoJSON(data, {
-                    style: {
-                        color: 'black',
-                        weight: 1.5,
-                        fillColor: 'transparent',
-                        fillOpacity: 0.1,
-                        lineJoin: 'round',
-                        pane: 'basinPane'
-                    },
-                    interactive: true,
-                    onEachFeature: function(feature, layer) {
-                        let name = toTitleCase(feature.properties.NOM_DEMAR) || "Unknown Basin";
-                        basinItems.push({ name: name, layer: layer });
-                    }
-                }).addTo(map);
-
-                basinItems.sort((a, b) => a.name.localeCompare(b.name));
-
-                basinItems.forEach((item, index) => {
-                    const option = document.createElement('option');
-                    option.value = index;
-                    option.textContent = item.name;
-                    basinSelect.appendChild(option);
-                });
-
-                basinSelect.addEventListener('change', function() {
-                    const selectedItem = basinItems[this.value];
-                    if (selectedItem) {
-                        map.fitBounds(selectedItem.layer.getBounds(), {
-                            paddingTopLeft: [220, 20],
-                            paddingBottomRight: [100, 20],
-                            duration: 1.5
-                        });
-                        selectedItem.layer.bringToFront();
-                    }
-                });
-            });
-
-        fetch('./layers/rivers.geojson')
-            .then(res => res.json())
-            .then(data => {
-                L.geoJSON(data, {
-                    style: { color: '#3388ff', weight: 1.7, opacity: 0.8, lineJoin: 'round', pane: 'riverPane' },
-                    interactive: false
-                }).addTo(map);
-            });
-
-        fetch('./layers/rivers_smaller.geojson')
-            .then(res => res.json())
-            .then(data => {
-                smallRivers = L.geoJSON(data, {
-                    style: { color: '#3388ff', weight: 1.0, opacity: 0.7, lineJoin: 'round', pane: 'riverSmallPane' },
-                    interactive: false
-                });
-                if (map.getZoom() >= 11) smallRivers.addTo(map);
-            });
-        
-        function toTitleCase(str) {
-            if (!str) return "";
-            return str.toLowerCase().replace(/(^|\s|-)\p{L}/gu, s => s.toUpperCase());
+    function indexSubbasins(kind, data) {
+        data.features.forEach(f => subbasinIndex[kind].set(featureId(f.properties), f));
+        subbasinLoaded[kind] = true;
+        if (pendingSubbasin && pendingSubbasin.kind === kind) {
+            const { id } = pendingSubbasin;
+            pendingSubbasin = null;
+            if (openPopupLayer && openPopupLayer.featureId === id) showSubbasin(kind, id);
         }
+    }
 
-        const symbologyConfig = {
-            discharge_mm: {
-                label: "Discharge [mm/yr]",
-                grades: [0, 50, 100, 150, 200, 300, 400, 600, 800, 1000, 1500, 2000],
-                // colors: ['#67000d', '#c1272d', '#e5534b', '#f7847e', '#f9adac', '#edd1d2', '#c9d4ed', '#a6bdff', '#809fff', '#5a77ef', '#4a61d8', '#3b4cc0']
-                colors: ['#fde725', '#b5de2b', '#6ece58', '#35b779', '#1f9e89', '#26828e', '#31688e', '#3b528b', '#453781', '#482677', '#481569', '#440154']
-            },
-            precip_mm: {
-                label: "Precipitation [mm/yr]",
-                grades: [200, 300, 400, 500, 600, 700, 800, 900, 1000, 1200, 1400],
-                colors: ['#f7fbff', '#e3eef9', '#cfe1f2', '#b5d4e9', '#93c3df', '#6daed5', '#4b97c9', '#2f7ebc', '#1864aa', '#0a4a90', '#08306b']
-            },
-            temp_degC: {
-                label: 'Temperature [°C]',
-                grades: [2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22],
-                colors: ['#fff5f0', '#fee0d2', '#fcbba1', '#fc9272', '#fb6a4a', '#ef3b2c', '#cb181d', '#a50f15', '#8b0000', '#67000d', '#3f0007'],
-            },
-            pet_mm: {
-                label: "PET [mm/yr]",
-                grades: [400, 500, 600, 700, 800, 900, 1000, 1100, 1200, 1300, 1400],
-                colors: ['#ffffd4', '#feeaa1', '#fed363', '#fdb42f', '#f99214', '#f16e07', '#e14b03', '#c63102', '#a51e01', '#7f0f01', '#540601']
-            },
-            NSE: {
-                label: "NSE [-]",
-                grades: [-1.0, 0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1],
-                colors: ['#9e0142', '#d53e4f', '#f46d43', '#fdae61', '#fee08b', '#ffffbf', '#e6f598', '#abdda4', '#66c2a5', '#3288bd', '#5e4fa2', '#3e2182']
-            },
-            KGE: {
-                label: "KGE [-]",
-                grades: [-0.41, -0.2, 0.0, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1],
-                // colors: ['#67000d', '#c1272d', '#e5534b', '#f7847e', '#f9adac', '#edd1d2', '#c9d4ed', '#a6bdff', '#809fff', '#5a77ef', '#4a61d8', '#3b4cc0']
-                colors: ['#9e0142', '#d53e4f', '#f46d43', '#fdae61', '#fee08b', '#ffffbf', '#e6f598', '#abdda4', '#66c2a5', '#3288bd', '#5e4fa2', '#3e2182']
-            },
-            "Beta-KGE": {
-                label: "Bias [-]",
-                grades: [0.0, 0.2, 0.4, 0.6, 0.8, 0.95, 1.05, 1.2, 1.4, 1.6, 1.8, 2.0],
-                colors: ["#b40426", "#ce464a", "#e57a6f", "#f4ac9b", "#fadacb", "#ffffff", "#d5e1f9", "#b9caf4", "#90aff1", "#6590e3", "#3b6bc7", "#1a2da3"]
-            },
-            "Alpha-NSE": {
-                label: "Variability [-]",
-                  grades: [0.0, 0.2, 0.4, 0.6, 0.8, 0.95, 1.05, 1.2, 1.4, 1.6, 1.8, 2.0],
-                colors: ["#b40426", "#ce464a", "#e57a6f", "#f4ac9b", "#fadacb", "#ffffff", "#d5e1f9", "#b9caf4", "#90aff1", "#6590e3", "#3b6bc7", "#1a2da3"]
-            },
-            "Pearson-r": {
-                label: "Correlation [-]",
-                grades: [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0],
-                // colors: ["#b40426", "#ce464a", "#e57a6f", "#f4ac9b", "#fadacb", "#e2e2e2", "#b9caf4", "#90aff1", "#6590e3", "#3b6bc7", "#3a4cc0"]
-                colors: ['#9e0142', '#d53e4f', '#f46d43', '#fdae61', '#fee08b', '#ffffbf', '#e6f598', '#abdda4', '#66c2a5', '#3288bd', '#5e4fa2']
-            }
-        };
-
-        let currentVariable = 'discharge_mm';
-        let currentDataset = 'rocio';
-        const meteoVariables = ['precip_mm', 'temp_degC', 'pet_mm'];
-        const performanceMetrics = ['NSE', 'KGE', 'Beta-KGE', 'Alpha-NSE', 'Pearson-r'];
-
-        function getActiveProperty(props, variable = currentVariable, dataset = currentDataset) {
-            // Map discharge_mm to outflow_mm for reservoir feature properties
-                let targetVar = variable;
-                if (variable === 'discharge_mm' && props && !('discharge_mm' in props) && ('outflow_mm' in props)) {
-                    targetVar = 'outflow_mm';
-                }
-
-            let key = meteoVariables.includes(targetVar) ? `${targetVar}_${dataset}` : targetVar;
-            const rawVal = props[key];
-            if (rawVal === null || rawVal === undefined || rawVal === "") return null;
-            const num = Number(rawVal);
-            return isNaN(num) ? null : num;
+    function updateSymbology() {
+        if (layers.stations) {
+            layers.stations.eachLayer(l => l.setStyle({
+                fillColor: getStationColor(getActiveProperty(l.feature.properties), state.variable)
+            }));
         }
-
-        function getStationColor(d, variable) {
-            if (performanceMetrics.includes(variable) && (d === null || d === undefined || isNaN(d))) return 'transparent';
-            if (d === null || d === undefined || isNaN(d)) return '#cccccc';
-
-            const config = symbologyConfig[variable];
-            if (!config) return '#cccccc';
-
-            for (let i = config.grades.length - 1; i >= 0; i--) {
-                if (d >= config.grades[i]) return config.colors[i];
-            }
-            return config.colors[0];
+        if (layers.reservoirs) {
+            layers.reservoirs.eachLayer(l => l.setStyle({ color: getReservoirColor(l.feature.properties) }));
         }
+        // The open popup shows the active meteo dataset: refresh it.
+        if (openPopupLayer && openPopupLayer.isPopupOpen()) openPopupLayer.getPopup().update();
+    }
 
-        function buildStationPopup(props) {
-            let id = props.ID || props.id || "ID";
-            let name = toTitleCase(props.name || "Unknown");
-            let river = toTitleCase(props.river || "Unknown");
-            let basin = toTitleCase(props.basin || "Unknown");
-
-            let precipVal = getActiveProperty(props, 'precip_mm', currentDataset);
-            let tempVal = getActiveProperty(props, 'temp_degC', currentDataset);
-            let petVal = getActiveProperty(props, 'pet_mm', currentDataset);
-
-            const datasetLabels = { 'rocio': 'ROCIO-IBEB', 'cerra': 'CERRA', 'emo': 'EMO1' };
-            const activeDatasetLabel = datasetLabels[currentDataset] || currentDataset.toUpperCase();
-            
-            const makeRow = (label, val) => `
-                <div style="display: flex; justify-content: space-between; gap: 12px; margin: 1px 0;">
-                    <span style="color: #555;">${label}:</span>
-                    <span style="font-weight: 500; text-align: right;">${val}</span>
-                </div>
-            `;
-
-            return `
-                <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px;">
-                    <strong>${id} - ${name}</strong>
-                    <img src="./img/logo_CAMEL.png" alt="Logo" style="height: 32px; width: auto; object-fit: contain;">
-                </div>
-                ${makeRow('River', `${river} (${basin})`)}
-                ${makeRow('Catchment', `${props.catch_skm} km²`)}
-                <hr style="margin: 4px 0; border: 0; border-top: 1px solid #ddd;">
-                <small><strong>Meteorology (${activeDatasetLabel})</strong></small><br>
-                ${makeRow('Precipitation', `${precipVal != null ? Math.round(precipVal) : 'N/A'} mm/yr`)}
-                ${makeRow('Temperature', `${tempVal != null ? Number(tempVal).toFixed(1) : 'N/A'} °C`)}
-                ${makeRow('PET', `${petVal != null ? Math.round(petVal) : 'N/A'} mm/yr`)}
-                <hr style="margin: 4px 0; border: 0; border-top: 1px solid #ddd;">
-                <small><strong>Hydrology</strong></small><br>
-                ${makeRow('Discharge', `${props.discharge_mm != null ? Math.round(props.discharge_mm) : 'N/A'} mm/yr`)}
-                ${makeRow('Period', `${props.start}-${props.end}`)}
-                ${makeRow('Regime', `${props.regime}`)}
-                <hr style="margin: 4px 0; border: 0; border-top: 1px solid #ddd;">
-                <small><strong>Performance</strong></small><br>
-                ${makeRow('NSE', `${props.NSE != null ? Number(props.NSE).toFixed(2) : 'N/A'}`)}
-                ${makeRow('KGE', `${props.KGE != null ? Number(props.KGE).toFixed(2) : 'N/A'}`)}
-                <hr style="margin: 4px 0; border: 0; border-top: 1px solid #ddd;">
-                <a href="./timeseries/stations/plots/${id}.html" target="_blank" rel="noopener noreferrer" style="
-                    display: flex;
-                    align-items: center;
-                    justify-content: center;
-                    gap: 6px;
-                    margin-top: 6px;
-                    padding: 6px 10px;
-                    background-color: #007bff;
-                    color: #ffffff !important;
-                    font-size: 11px;
-                    font-weight: 600;
-                    text-decoration: none !important;
-                    border-radius: 4px;
-                    box-shadow: 0 1px 3px rgba(0,0,0,0.12);
-                    transition: background-color 0.15s ease;
-                " 
-                onmouseover="this.style.backgroundColor='#0056b3';" 
-                onmouseout="this.style.backgroundColor='#007bff';">
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                        <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
-                    </svg>
-                    Explore Time Series
-                </a>
-            `;
-        }
-
-        function updateStationSymbology() {
-            if (!stations) return;
-            stations.eachLayer(function(layer) {
-                const val = getActiveProperty(layer.feature.properties, currentVariable, currentDataset);
-                layer.setStyle({ fillColor: getStationColor(val, currentVariable) });
-
-                const newPopupContent = buildStationPopup(layer.feature.properties);
-                layer.setPopupContent(newPopupContent);
-
-                if (layer.isPopupOpen && layer.isPopupOpen()) {
-                    layer.getPopup().setContent(newPopupContent);
-                }
-            });
-        }
-
-        function getReservoirColor(props) {
-            const val = getActiveProperty(props, currentVariable, currentDataset);
-            if (val === null || val === undefined || isNaN(val)) {
-                return 'transparent';
-            }
-            return getStationColor(val, currentVariable);
-        }
-
-        function buildReservoirPopup(props) {
-            let id = props.ID || props.id || "ID";
-            let name = toTitleCase(props.name || props.NAME || "Reservoir");
-            let river = toTitleCase(props.river || "Unknown");
-            let basin = toTitleCase(props.basin || "Unknown");
-
-            let precipVal = getActiveProperty(props, 'precip_mm', currentDataset);
-            let tempVal = getActiveProperty(props, 'temp_degC', currentDataset);
-            let petVal = getActiveProperty(props, 'pet_mm', currentDataset);
-
-            const datasetLabels = { 'rocio': 'ROCIO-IBEB', 'cerra': 'CERRA', 'emo': 'EMO1' };
-            const activeDatasetLabel = datasetLabels[currentDataset] || currentDataset.toUpperCase();
-
-            const makeRow = (label, val) => `
-                <div style="display: flex; justify-content: space-between; gap: 12px; margin: 1px 0;">
-                    <span style="color: #555;">${label}:</span>
-                    <span style="font-weight: 500; text-align: right;">${val}</span>
-                </div>
-            `;
-
-            return `
-                <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px;">
-                    <strong>${id} - ${name}</strong>
-                    <img src="./img/logo_BEAVER.png" alt="Logo" style="height: 32px; width: auto; object-fit: contain;">
-                </div>
-                ${makeRow('River', `${river} (${basin})`)}
-                ${makeRow('Catchment', `${Number(props.catch_skm).toFixed(1)} km²`)}
-                ${makeRow('Capacity', `${Number(props.cap_mcm).toFixed(1)} hm³`)}
-                <hr style="margin: 4px 0; border: 0; border-top: 1px solid #ddd;">
-                <small><strong>Meteorology (${activeDatasetLabel})</strong></small><br>
-                ${makeRow('Precipitation', `${precipVal != null ? Math.round(precipVal) : 'N/A'} mm/yr`)}
-                ${makeRow('Temperature', `${tempVal != null ? Number(tempVal).toFixed(1) : 'N/A'} °C`)}
-                ${makeRow('PET', `${petVal != null ? Math.round(petVal) : 'N/A'} mm/yr`)}
-                <hr style="margin: 4px 0; border: 0; border-top: 1px solid #ddd;">
-                <small><strong>Hydrology</strong></small><br>
-                ${makeRow('Filling', `${props.filling != null ? Number(props.filling * 100).toFixed(1) : 'N/A'} %`)}
-                ${makeRow('Outflow', `${props.outflow_mm != null ? Math.round(props.outflow_mm) : 'N/A'} mm/yr`)}
-                ${makeRow('Period', `${props.start || 'N/A'}-${props.end || 'N/A'}`)}
-                ${makeRow('Use', `${props.main_use || 'N/A'}`)}
-                <hr style="margin: 4px 0; border: 0; border-top: 1px solid #ddd;">
-                <small><strong>Performance</strong></small><br>
-                ${makeRow('NSE', `${props.NSE != null ? Number(props.NSE).toFixed(2) : 'N/A'}`)}
-                ${makeRow('KGE', `${props.KGE != null ? Number(props.KGE).toFixed(2) : 'N/A'}`)}
-                <hr style="margin: 4px 0; border: 0; border-top: 1px solid #ddd;">
-                <a href="./timeseries/reservoirs/plots/${id}.html" target="_blank" rel="noopener noreferrer" style="
-                    display: flex;
-                    align-items: center;
-                    justify-content: center;
-                    gap: 6px;
-                    margin-top: 6px;
-                    padding: 6px 10px;
-                    background-color: #007bff;
-                    color: #ffffff !important;
-                    font-size: 11px;
-                    font-weight: 600;
-                    text-decoration: none !important;
-                    border-radius: 4px;
-                    box-shadow: 0 1px 3px rgba(0,0,0,0.12);
-                    transition: background-color 0.15s ease;
-                " 
-                onmouseover="this.style.backgroundColor='#0056b3';" 
-                onmouseout="this.style.backgroundColor='#007bff';">
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                        <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
-                    </svg>
-                    Explore Time Series
-                </a>
-            `;
-        }
-
-        function updateReservoirSymbology() {
-            if (!reservoirs) return;
-            reservoirs.eachLayer(function(layer) {
-                // polygon fill colour
-                const strokeColor = getReservoirColor(layer.feature.properties);
-                layer.setStyle({ color: strokeColor });
-                
-                // popup window
-                const newPopupContent = buildReservoirPopup(layer.feature.properties);
-                layer.setPopupContent(newPopupContent);
-
-                if (layer.isPopupOpen && layer.isPopupOpen()) {
-                    layer.getPopup().setContent(newPopupContent);
-                }
-            });
-        }
-        
-        fetch('./layers/stations.geojson')
-            .then(res => res.json())
-            .then(data => {
-                stations = L.geoJSON(data, {
-                    pointToLayer: function (feature, latlng) {
-                        const val = getActiveProperty(feature.properties, currentVariable, currentDataset);
-                        return L.circleMarker(latlng, {
-                            radius: 5, color: 'white', weight: 2, fillColor: getStationColor(val, currentVariable), fillOpacity: 1, pane: 'stationPane'
-                        });
-                    },
-                    onEachFeature: function (feature, layer) {
-                        let props = feature.properties;
-                        let id = props.ID || props.id || "ID";
-                        let name = toTitleCase(props.name || "Unknown");
-                        let river = toTitleCase(props.river || "Unknown");
-
-                        searchIndex.push({ id: String(id), name: name, river: river, layer: layer, type: "station" });
-
-                        layer.bindTooltip(String(id), { permanent: true, direction: 'top', className: 'station-label', opacity: 0 });
-                        layer.bindPopup(buildStationPopup(props));
-
-                        layer.on('popupopen', function() {
-                            if (subbasinReservoir) map.removeLayer(subbasinReservoir);
-                            if (subbasinStation) map.removeLayer(subbasinStation);
-
-                            if (allSubbasinsStations) {
-                                subbasinStation = L.geoJSON(allSubbasinsStations, {
-                                    filter: f => String(f.properties.id || f.properties.ID) === String(id),
-                                    style: { color: 'maroon', weight: 2, fillColor: 'maroon', fillOpacity: 0.2, pane: 'subbasinPane' }
-                                }).addTo(map);
-
-                                const bounds = subbasinStation.getBounds();
-                                if (bounds.isValid()) {
-                                    map.fitBounds(bounds, { padding: [50, 50], maxZoom: 12, animate: true, duration: 1.5 });
-                                }
-                            }
-                        });
-                    }
-                }).addTo(map);
-            });
-
-        fetch('./layers/reservoirs.geojson')
-            .then(res => res.json())
-            .then(data => {
-                reservoirs = L.geoJSON(data, {
-                    style: function(feature) {
-                        return {
-                            pane: 'reservoirPane',
-                            color: getReservoirColor(feature.properties),
-                            weight: 1.5,
-                            fillColor: '#3388ff',
-                            fillOpacity: 0.5
-                        };
-                    },
-                    // style: { pane: 'reservoirPane' },
-                    onEachFeature: function (feature, layer) {
-                        let props = feature.properties;
-                        let id = props.ID || props.id || "ID";
-                        let name = toTitleCase(props.name || props.NAME || "Reservoir");
-                        let river = toTitleCase(props.river || "Unknown");
-                        // let basin = toTitleCase(props.basin || "Unknown");
-
-                        searchIndex.push({ id: String(id), name: name, river: river, layer: layer, type: "reservoir" });
-
-                        layer.bindTooltip(String(id), { permanent: true, direction: 'top', className: 'reservoir-label', opacity: 0 });
-                        layer.bindPopup(buildReservoirPopup(props))
-
-                        layer.on('popupopen', function() {
-                            if (subbasinReservoir) map.removeLayer(subbasinReservoir);
-                            if (subbasinStation) map.removeLayer(subbasinStation);
-
-                            if (allSubbasinsReservoirs) {
-                                subbasinReservoir = L.geoJSON(allSubbasinsReservoirs, {
-                                    filter: f => String(f.properties.id || f.properties.ID) === String(id),
-                                    style: { color: 'maroon', weight: 2, fillColor: 'maroon', fillOpacity: 0.2, pane: 'subbasinPane' }
-                                }).addTo(map);
-
-                                const bounds = subbasinReservoir.getBounds();
-                                if (bounds.isValid()) {
-                                    map.fitBounds(bounds, { padding: [50, 50], maxZoom: 12, animate: true, duration: 1.5 });
-                                }
-                            }
-                        });
-                    }
-                });
-                if (map.getZoom() >= 8) reservoirs.addTo(map);
-            });
-        
-        const input = document.getElementById("station-search");
-        const results = document.getElementById("search-results");
-
-        input.addEventListener("input", function () {
-            const q = this.value.trim().toLowerCase();
-            results.innerHTML = "";
-            if (q.length === 0) { results.style.display = "none"; return; }
-
-            const matches = searchIndex.filter(item =>
-                item.id.toLowerCase().includes(q) ||
-                item.name.toLowerCase().includes(q) ||
-                item.river.toLowerCase().includes(q)
-            );
-
-            matches.slice(0,20).forEach(item => {
-                const div = document.createElement("div");
-                div.className = "search-item";
-                div.innerHTML = `<strong>${item.id}</strong> ${item.name} (${item.river})<br><em>${item.type}</em>`;
-
-                div.onclick = function() {
-                    results.style.display = "none";
-                    input.value = item.id;
-                    item.layer.openPopup();
-                };
-                results.appendChild(div);
-            });
-            results.style.display = matches.length ? "block" : "none";
-        });
-
-        map.on('zoomend', function() {
-            const zoom = map.getZoom();
-            if (stations) {
-                stations.eachLayer(layer => {
-                    const tooltip = layer.getTooltip();
-                    if (tooltip) tooltip.setOpacity(zoom >= 10 ? 1 : 0);
-                });
-            }
-            if (reservoirs) {
-                reservoirs.eachLayer(layer => {
-                    const tooltip = layer.getTooltip();
-                    if (tooltip) tooltip.setOpacity(zoom >= 11 ? 1 : 0);
-                });
-            }
-            if (smallRivers) {
-                if (zoom >= 11) { if (!map.hasLayer(smallRivers)) map.addLayer(smallRivers); }
-                else { if (map.hasLayer(smallRivers)) map.removeLayer(smallRivers); }
-            }
-            if (reservoirs) {
-                if (zoom >= 8) { if (!map.hasLayer(reservoirs)) map.addLayer(reservoirs); }
-                else { if (map.hasLayer(reservoirs)) map.removeLayer(reservoirs); }
+    // --- Zoom-dependent labels and layers -------------------------------
+    // Labels (permanent tooltips) are created only for features in view at high
+    // zoom, instead of keeping ~1,500 hidden labels in the page.
+    function setLabels(group, show, inView, className) {
+        if (!group) return;
+        group.eachLayer(layer => {
+            const want = show && inView(layer);
+            const has = Boolean(layer.getTooltip());
+            if (want && !has) {
+                layer.bindTooltip(layer.featureId, { permanent: true, direction: 'top', className: className });
+            } else if (!want && has) {
+                layer.unbindTooltip();
             }
         });
+    }
 
-        map.on('click', function () {
-            if (subbasinStation) { map.removeLayer(subbasinStation); subbasinStation = null; }
-            if (subbasinReservoir) { map.removeLayer(subbasinReservoir); subbasinReservoir = null; }
+    function updateZoomDependentLayers() {
+        const zoom = map.getZoom();
+        const view = map.getBounds().pad(0.2);
+        setLabels(layers.stations, zoom >= ZOOM.stationLabels, l => view.contains(l.getLatLng()), 'station-label');
+        setLabels(layers.reservoirs, zoom >= ZOOM.reservoirLabels, l => view.intersects(l.getBounds()), 'reservoir-label');
+        if (layers.smallRivers) {
+            const show = zoom >= ZOOM.smallRivers;
+            if (show && !map.hasLayer(layers.smallRivers)) map.addLayer(layers.smallRivers);
+            if (!show && map.hasLayer(layers.smallRivers)) map.removeLayer(layers.smallRivers);
+        }
+    }
+    map.on('moveend', updateZoomDependentLayers);
 
-            const basinSelect = document.getElementById('basin-select');
-            if (basinSelect) basinSelect.selectedIndex = 0;
+    map.on('click', () => {
+        clearSubbasin();
+        document.getElementById('basin-select').selectedIndex = 0;
+        document.getElementById('station-search').value = '';
+    });
 
-            const searchInput = document.getElementById('station-search');
-            if (searchInput) searchInput.value = '';
-        });
+    // --- Loading: visible layers first, then the ones needed later -------
+    const loadingBox = document.getElementById('loading');
+    const loadingText = document.getElementById('loading-text');
 
-        document.addEventListener("click", function(e){
-            if (!document.getElementById("search-container").contains(e.target)) {
-                results.style.display = "none";
+    async function loadLayers() {
+        const visible = [
+            ['./layers/basin_authorities.geojson', addBasinAuthorities],
+            ['./layers/rivers.geojson', addRivers],
+            ['./layers/reservoirs.geojson', addReservoirs],
+            ['./layers/stations.geojson', addStations]
+        ];
+        let done = 0;
+        const failed = [];
+        const update = () => { loadingText.textContent = `Loading map layers… ${done}/${visible.length}`; };
+        update();
+
+        await Promise.all(visible.map(async ([url, add]) => {
+            try {
+                add(await loadJSON(url));
+            } catch (err) {
+                console.error('Error loading layer:', err);
+                failed.push(url.split('/').pop());
+            } finally {
+                done += 1;
+                update();
             }
-        });
+        }));
+        updateZoomDependentLayers();
 
-        // Merged Legend Drawer
-        function drawLegend() {
-            const container = document.getElementById('legend-container');
-            const config = symbologyConfig[currentVariable];
-            const isMeteo = meteoVariables.includes(currentVariable);
-
-            let content = `<div class="legend-selector">
-                <div class="selector-group" style="margin-bottom: 6px;">
-                    <span style="display: block; font-size: 10px; text-transform: uppercase; color: #666; font-weight: bold; margin-bottom: 2px;">Climatology</span>
-                    <span style="display: block; font-size: 9px; text-transform: uppercase; color: #666; margin-bottom: 2px;">Meteorology</span>
-                    
-                    <div class="dataset-btn-group ${!isMeteo ? 'inactive' : ''}">
-                        <button class="dataset-btn ${currentDataset === 'rocio' ? 'active' : ''}" data-dataset="rocio">ROCIO-IBEB</button>
-                        <button class="dataset-btn ${currentDataset === 'cerra' ? 'active' : ''}" data-dataset="cerra">CERRA</button>
-                        <button class="dataset-btn ${currentDataset === 'emo' ? 'active' : ''}" data-dataset="emo">EMO1</button>
-                    </div>
-
-                    <div class="selector-options">
-                        <label><input type="radio" name="mode" value="precip_mm" ${currentVariable === 'precip_mm' ? 'checked' : ''}> <strong>Precipitation</strong></label>
-                        <label><input type="radio" name="mode" value="temp_degC" ${currentVariable === 'temp_degC' ? 'checked' : ''}> <strong>Temperature</strong></label>
-                        <label><input type="radio" name="mode" value="pet_mm" ${currentVariable === 'pet_mm' ? 'checked' : ''}> <strong>PET</strong></label>
-                    </div>
-
-                    <span style="display: block; font-size: 9px; text-transform: uppercase; color: #666; margin-top: 4px; margin-bottom: 2px;">Hydrology</span>
-                    <div class="selector-options">
-                        <label><input type="radio" name="mode" value="discharge_mm" ${currentVariable === 'discharge_mm' ? 'checked' : ''}> <strong>Discharge</strong></label>
-                    </div>
-                </div>
-
-                <div class="selector-group">
-                    <span style="display: block; font-size: 10px; text-transform: uppercase; color: #666; font-weight: bold; margin-bottom: 2px;">Performance</span>
-                    <div class="selector-options">
-                        <label><input type="radio" name="mode" value="NSE" ${currentVariable === 'NSE' ? 'checked' : ''}> <strong>NSE</strong></label>
-                        <label><input type="radio" name="mode" value="KGE" ${currentVariable === 'KGE' ? 'checked' : ''}> <strong>KGE</strong></label>
-                        <label><input type="radio" name="mode" value="Beta-KGE" ${currentVariable === 'Beta-KGE' ? 'checked' : ''}> <strong>Bias</strong></label>
-                        <label><input type="radio" name="mode" value="Alpha-NSE" ${currentVariable === 'Alpha-NSE' ? 'checked' : ''}> <strong>Variability</strong></label>
-                        <label><input type="radio" name="mode" value="Pearson-r" ${currentVariable === 'Pearson-r' ? 'checked' : ''}> <strong>Correlation</strong></label>
-                    </div>
-                </div>
-            </div>`;
-
-            content += `<strong>${config.label}</strong><br>`;
-            content += `<div style="column-count: 2; column-gap: 8px; margin-top: 4px;">`;
-
-            for (var i = 0; i < config.grades.length; i++) {
-                let isLast = (i === config.grades.length - 1);
-                content += `
-                    <div style="display: flex; align-items: center; margin-bottom: 2px; break-inside: avoid;">
-                        <i style="background:${config.colors[i]};"></i>
-                        <span style="font-size: 11px;">${config.grades[i]}${isLast ? '+' : ''}</span>
-                    </div>`;
-            }
-
-            content += `</div>`;
-
-            content += `</div>`;
-            
-            container.innerHTML = content;
-
-            container.querySelectorAll('input[name="mode"]').forEach(input => {
-                input.onchange = function() {
-                    currentVariable = this.value;
-                    updateStationSymbology();
-                    updateReservoirSymbology();
-                    drawLegend();
-                };
-            });
-
-            container.querySelectorAll('.dataset-btn').forEach(btn => {
-                btn.onclick = function(e) {
-                    e.stopPropagation();
-                    currentDataset = this.getAttribute('data-dataset');
-                    updateStationSymbology();
-                    updateReservoirSymbology();
-                    container.querySelectorAll('.dataset-btn').forEach(b => b.classList.remove('active'));
-                    this.classList.add('active');
-                };
-            });
+        if (failed.length) {
+            loadingBox.classList.add('error');
+            loadingText.textContent = `Could not load: ${failed.join(', ')}. Try reloading the page.`;
+        } else {
+            loadingBox.hidden = true;
         }
 
-        drawLegend();
+        // Needed only after a click or at high zoom: loaded afterwards so they don't
+        // slow down the first view.
+        const deferred = [
+            ['./layers/stations_basins_web.geojson', d => indexSubbasins('station', d)],
+            ['./layers/reservoirs_basins_web.geojson', d => indexSubbasins('reservoir', d)],
+            ['./layers/rivers_smaller.geojson', addSmallRivers]
+        ];
+        deferred.forEach(([url, add]) => {
+            loadJSON(url).then(add).catch(err => console.error('Error loading layer:', err));
+        });
+    }
+    loadLayers();
 
-        function checkUserEmail() {
-            let email = localStorage.getItem('userEmail');
-            if (!email) {
-                email = prompt("Welcome to the CAMELS-ES and BEAVERS-ES Explorer!\nPlease enter your email to begin contributing:");
-                if (email && email.includes('@')) {
-                    localStorage.setItem('userEmail', email.trim());
-                } else {
-                    alert("A valid email is required to save your work.");
-                    checkUserEmail(); 
-                }
-            }
+    // =====================================================================
+    // Search (ID, name or river) with keyboard navigation
+    // =====================================================================
+    const searchInput = document.getElementById('station-search');
+    const results = document.getElementById('search-results');
+    let matches = [];
+    let activeIndex = -1;
+
+    function closeResults() {
+        results.hidden = true;
+        searchInput.setAttribute('aria-expanded', 'false');
+        activeIndex = -1;
+    }
+
+    function highlight(index) {
+        const items = results.querySelectorAll('.search-item');
+        items.forEach((el, i) => el.classList.toggle('active', i === index));
+        if (items[index]) items[index].scrollIntoView({ block: 'nearest' });
+        activeIndex = index;
+    }
+
+    function selectResult(item) {
+        closeResults();
+        searchInput.value = item.id;
+        if (isMobile()) setSidebarOpen(false);
+        item.layer.openPopup();
+    }
+
+    searchInput.addEventListener('input', function () {
+        const q = this.value.trim().toLowerCase();
+        results.innerHTML = '';
+        activeIndex = -1;
+        if (!q) { closeResults(); return; }
+
+        matches = searchIndex.filter(item =>
+            item.id.toLowerCase().includes(q) ||
+            item.name.toLowerCase().includes(q) ||
+            item.river.toLowerCase().includes(q)
+        ).slice(0, 20);
+
+        if (!matches.length) {
+            results.innerHTML = '<div class="search-empty">No matches</div>';
         }
-        checkUserEmail();
+        matches.forEach((item, i) => {
+            const div = document.createElement('div');
+            div.className = 'search-item';
+            div.setAttribute('role', 'option');
+            div.innerHTML = `<strong>${escapeHtml(item.id)}</strong> ${escapeHtml(item.name)} (${escapeHtml(item.river)})<br><em>${item.type}</em>`;
+            div.addEventListener('click', () => selectResult(item));
+            div.addEventListener('mouseenter', () => highlight(i));
+            results.appendChild(div);
+        });
+        results.hidden = false;
+        searchInput.setAttribute('aria-expanded', 'true');
+    });
+
+    searchInput.addEventListener('keydown', e => {
+        if (results.hidden) return;
+        if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            highlight(Math.min(activeIndex + 1, matches.length - 1));
+        } else if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            highlight(Math.max(activeIndex - 1, 0));
+        } else if (e.key === 'Enter') {
+            e.preventDefault();
+            const item = matches[activeIndex >= 0 ? activeIndex : 0];
+            if (item) selectResult(item);
+        } else if (e.key === 'Escape') {
+            closeResults();
+        }
+    });
+
+    document.addEventListener('click', e => {
+        if (!document.getElementById('search-container').contains(e.target)) closeResults();
+    });
+
+    // =====================================================================
+    // Variable selector and legend
+    // =====================================================================
+    function drawLegendScale() {
+        const config = symbologyConfig[state.variable];
+        const items = config.grades.map((grade, i) => {
+            const isLast = i === config.grades.length - 1;
+            return `<div class="legend-item"><span class="legend-swatch" style="background:${config.colors[i]}"></span>${grade}${isLast ? '+' : ''}</div>`;
+        }).join('');
+        const noDataSwatch = performanceMetrics.includes(state.variable)
+            ? '<span class="legend-swatch empty"></span>'
+            : `<span class="legend-swatch" style="background:${NO_DATA_COLOR}"></span>`;
+
+        document.getElementById('legend-scale').innerHTML = `
+            <div class="legend-title">${config.label}</div>
+            <div class="legend-grid">${items}</div>
+            <div class="legend-item legend-nodata">${noDataSwatch}No data</div>`;
+        document.getElementById('dataset-buttons')
+            .classList.toggle('inactive', !meteoVariables.includes(state.variable));
+    }
+
+    document.querySelectorAll('input[name="mode"]').forEach(input => {
+        input.addEventListener('change', function () {
+            state.variable = this.value;
+            updateSymbology();
+            drawLegendScale();
+        });
+    });
+
+    document.querySelectorAll('.dataset-btn').forEach(btn => {
+        btn.addEventListener('click', function (e) {
+            e.stopPropagation();
+            state.dataset = this.dataset.dataset;
+            document.querySelectorAll('.dataset-btn').forEach(b => b.classList.toggle('active', b === this));
+            updateSymbology();
+        });
+    });
+
+    drawLegendScale();
+
+    // =====================================================================
+    // Sidebar toggle (small screens)
+    // =====================================================================
+    const sidebar = document.getElementById('sidebar');
+    const sidebarToggle = document.getElementById('sidebar-toggle');
+
+    function setSidebarOpen(open) {
+        sidebar.classList.toggle('open', open);
+        sidebarToggle.setAttribute('aria-expanded', String(open));
+        sidebarToggle.textContent = open ? '✕' : '☰';
+    }
+    sidebarToggle.addEventListener('click', () => setSidebarOpen(!sidebar.classList.contains('open')));
+    setSidebarOpen(!isMobile());
+
+    // =====================================================================
+    // Analytics consent (Google Analytics loads only after "Accept")
+    // =====================================================================
+    const CONSENT_KEY = 'analyticsConsent';   // 'granted' | 'denied'
+    const consentBanner = document.getElementById('consent-banner');
+    const privacyDialog = document.getElementById('privacy-dialog');
+
+    function loadAnalytics() {
+        if (window.gaLoaded) return;
+        window.gaLoaded = true;
+        window['ga-disable-' + GA_ID] = false;
+        const script = document.createElement('script');
+        script.async = true;
+        script.src = `https://www.googletagmanager.com/gtag/js?id=${GA_ID}`;
+        document.head.appendChild(script);
+        window.dataLayer = window.dataLayer || [];
+        window.gtag = function () { window.dataLayer.push(arguments); };
+        window.gtag('js', new Date());
+        window.gtag('config', GA_ID);
+    }
+
+    function removeAnalyticsCookies() {
+        window['ga-disable-' + GA_ID] = true;
+        const host = location.hostname;
+        const domains = ['', host, '.' + host, '.' + host.split('.').slice(-2).join('.')];
+        document.cookie.split(';').map(c => c.trim().split('=')[0])
+            .filter(name => name === '_ga' || name.startsWith('_ga_'))
+            .forEach(name => domains.forEach(d => {
+                document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/` + (d ? `; domain=${d}` : '');
+            }));
+    }
+
+    function updatePrivacyStatus() {
+        const choice = localStorage.getItem(CONSENT_KEY);
+        document.getElementById('privacy-status').textContent =
+            choice === 'granted' ? 'Current choice: analytics accepted.'
+            : choice === 'denied' ? 'Current choice: analytics rejected.'
+            : 'Current choice: not set (analytics off).';
+    }
+
+    function setConsent(choice) {
+        localStorage.setItem(CONSENT_KEY, choice);
+        consentBanner.hidden = true;
+        if (choice === 'granted') loadAnalytics();
+        else removeAnalyticsCookies();
+        updatePrivacyStatus();
+    }
+
+    document.querySelectorAll('[data-consent]').forEach(btn => {
+        btn.addEventListener('click', () => setConsent(btn.dataset.consent));
+    });
+    function openPrivacy() {
+        updatePrivacyStatus();
+        privacyDialog.showModal();
+    }
+    document.getElementById('privacy-link').addEventListener('click', openPrivacy);
+    document.querySelectorAll('[data-open-privacy]').forEach(btn => btn.addEventListener('click', openPrivacy));
+    document.getElementById('privacy-close').addEventListener('click', () => privacyDialog.close());
+
+    const storedConsent = localStorage.getItem(CONSENT_KEY);
+    if (storedConsent === 'granted') loadAnalytics();
+    else if (storedConsent !== 'denied') consentBanner.hidden = false;
+
+    // =====================================================================
+    // Mandatory email (stored in localStorage 'userEmail', read by the
+    // feedback form of the time-series pages)
+    // =====================================================================
+    function checkUserEmail() {
+        if (localStorage.getItem('userEmail')) return;
+        const modal = document.getElementById('email-modal');
+        const form = document.getElementById('email-form');
+        const input = document.getElementById('email-input');
+        const error = document.getElementById('email-error');
+
+        modal.hidden = false;
+        input.focus();
+        form.addEventListener('submit', e => {
+            e.preventDefault();
+            const email = input.value.trim();
+            if (!email || !input.checkValidity() || !email.includes('@')) {
+                error.textContent = 'A valid email is required to save your work.';
+                input.focus();
+                return;
+            }
+            localStorage.setItem('userEmail', email);
+            modal.hidden = true;
+        });
+    }
+    checkUserEmail();
     </script>
-    
-    <a href="https://github.com/casadoj/of_camels_and_beavers" id="github-logo" target="_blank" rel="noopener noreferrer" title="GitHub Repository">
-        <img src="./img/github_logo_white.png" alt="GitHub Repository">
-    </a>
-    <a href="https://www.youtube.com/watch?v=YOUR_VIDEO_ID" id="youtube-logo" target="_blank" rel="noopener noreferrer" title="Watch Tutorial">
-        <img src="./img/youtube_logo_white.png" alt="Tutorial">
-    </a>
-    <a href="https://zenodo.org/records/15040948" id="zenodo-logo" target="_blank" rel="noopener noreferrer" title="CAMELS-ES v1">
-        <img src="./img/zenodo_logo_white.png" alt="Zenodo Dataset">
-    </a>
-
 </body>
 </html>

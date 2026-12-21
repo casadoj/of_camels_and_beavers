@@ -166,3 +166,8 @@ datasets/*
 
 # Obsidian files
 .obsidian
+
+# Full-resolution backups of website layers/logos (not published)
+docs/layers/original/
+docs/img/original/
+docs/index_original.html
