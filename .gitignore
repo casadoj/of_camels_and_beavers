@@ -168,6 +168,7 @@ datasets/*
 .obsidian
 
 CLAUDE.md
+CLAUDE.local.md
 .claude
 
 # Full-resolution backups of website layers/logos (not published)
