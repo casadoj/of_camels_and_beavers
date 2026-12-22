@@ -9,7 +9,11 @@ from plotly.subplots import make_subplots
 import plotly.io as pio
 
 
-from ocab.plots.utils import compute_annual_timeseries, compute_monthly_climatology, compute_climatology, define_y_limits
+from ocab.plots.utils import (
+    compute_annual_timeseries, compute_monthly_climatology, compute_climatology,
+    define_y_limits, SCALES, compact_daily_x, add_scaled_traces, create_scale_buttons,
+    scale_legend_script
+)
 from ocab.signatures import baseflow_index, flashiness_index, slope_fdc, budyko
 import ocab.meteorology as METEO
 
@@ -658,6 +662,15 @@ def plot_reservoir_timeseries(
 
     # --- BUTTONS SETUP ---
 
+    # Hidden copies of the daily traces (precipitation, outflow, inflow) in every
+    # y-axis scale. The scale buttons only switch their visibility, and the meteo
+    # buttons update the precipitation of all the copies, so the two menus don't
+    # conflict
+    daily_indices = [0, 2, 3, 4] if has_sim else [0, 2, 3]
+    daily_x = compact_daily_x(fig, daily_indices, ts.index)
+    scaled_indices = add_scaled_traces(fig, daily_indices)
+    daily_p_indices = [indices[0] for indices in scaled_indices.values()]
+
     # ------------------------------------------------------------------
     # Meteorology buttons
     # ------------------------------------------------------------------
@@ -666,8 +679,7 @@ def plot_reservoir_timeseries(
     base_annual_idx = 8 if has_sim else 7
     base_climo_idx = 13 if has_sim else 11
     base_budyko_idx = 21 if has_sim else 18
-    meteo_target_indices = [
-        0,
+    meteo_target_indices = daily_p_indices + [
         base_annual_idx,
         base_climo_idx,
         base_budyko_idx
@@ -688,8 +700,11 @@ def plot_reservoir_timeseries(
         budyko_arid = ts_y[f'pet_mm_{suffix}'] / ts_y[f'precip_mm_{suffix}'] 
         budyko_evap = (ts_y[f'precip_mm_{suffix}'] - ts_y['outflow_mm']) / ts_y[f'precip_mm_{suffix}']
 
-        x = [ts.index, ts_y.index, ts_m.index, budyko_arid]
-        y = [daily_p, annual_p, climo_p, budyko_evap]
+        # daily precipitation in every scale (rounded to reduce the HTML size)
+        x = [daily_x] * len(SCALES)
+        y = [transform(daily_p.to_numpy()).round(3) for transform, _ in SCALES.values()]
+        x += [ts_y.index, ts_m.index, budyko_arid]
+        y += [annual_p, climo_p, budyko_evap]
 
         if has_sim:
             budyko_evap_sim = (ts_y[f'precip_mm_{suffix}'] - ts_y['inflow_mm_sim']) / ts_y[f'precip_mm_{suffix}']
@@ -719,43 +734,7 @@ def plot_reservoir_timeseries(
     # Scale buttons
     # ------------------------------------------------------------------
 
-    # Update Layout & Scale Buttons
-    y_raw = [ts[f'precip_mm_{default_suffix}'], ts['outflow_mm'], ts['inflow_mm']]
-    scale_target_indices = [0, 2, 3]
-    if has_sim:
-        y_raw += [ts['inflow_mm_sim']]
-        scale_target_indices += [4]
-    y_sqrt = [trace**.5 for trace in y_raw]
-
-    scale_buttons = [
-        dict(
-            label="Linear", 
-            method="update", 
-            args=[
-                {"y": y_raw},
-                {"yaxis.type": "linear", "yaxis.title.text": "mm"},
-                scale_target_indices
-            ]
-        ),
-        dict(
-            label="Square root", 
-            method="update",
-            args=[
-                {"y": y_sqrt},
-                {"yaxis.type": "linear", "yaxis.title.text": "sqrt mm"},
-                scale_target_indices
-            ]
-        ),
-        dict(
-            label="Logarithmic", 
-            method="update",
-            args=[
-                {"y": y_raw},
-                {"yaxis.type": "log", "yaxis.title.text": "log mm"},
-                scale_target_indices
-            ]
-        ),
-    ]
+    scale_buttons = create_scale_buttons(fig, scaled_indices)
 
     fig.update_layout(
         meta=dict(
@@ -886,6 +865,8 @@ def plot_reservoir_timeseries(
         }}
     }})();
     """
+    # keep the legend on/off state of the daily traces when changing the scale
+    post_script += scale_legend_script(scaled_indices)
     fig.layout.meta = {"post_script": post_script}
     
     if save:

@@ -1,6 +1,9 @@
+import json
+from typing import Callable, Dict, List, Optional, Tuple
+
 import numpy as np
 import pandas as pd
-from typing import Dict, Tuple
+import plotly.graph_objects as go
 
 AGGREGATION = {
     'discharge_mm': 'sum',
@@ -224,3 +227,201 @@ def define_y_limits(
         sec_min, sec_max = None, None
 
     return [pri_min, pri_max], [sec_min, sec_max]
+
+
+def _identity(x: np.ndarray) -> np.ndarray:
+    return x
+
+
+def _sqrt(x: np.ndarray) -> np.ndarray:
+    with np.errstate(invalid='ignore'):  # negative values become NaN
+        return np.sqrt(x)
+
+
+def _log10p1(x: np.ndarray) -> np.ndarray:
+    with np.errstate(invalid='ignore', divide='ignore'):
+        return np.log10(x + 1)
+
+
+# Y-axis scales offered in the daily time-series plot of the website.
+# label -> (transform applied to the data, y-axis title)
+SCALES: Dict[str, Tuple[Callable[[np.ndarray], np.ndarray], str]] = {
+    'Linear': (_identity, 'mm'),
+    'Square root': (_sqrt, 'sqrt mm'),
+    'Logarithmic': (_log10p1, 'log10(mm + 1)'),  # 0 mm maps to 0
+}
+
+
+def compact_daily_x(
+    fig: go.Figure,
+    trace_indices: List[int],
+    index: pd.DatetimeIndex
+) -> Optional[pd.DatetimeIndex]:
+    """Replace the dates of daily traces by a start date and a time step, if possible.
+
+    Plotly stores every date as a ~30-character string, which is most of the size of
+    the HTML files. A regular daily series can instead be defined by ``x0`` (first
+    date) and ``dx`` (step, in milliseconds for date axes).
+
+    Parameters
+    ----------
+    fig : plotly.graph_objects.Figure
+        Figure to modify in place.
+    trace_indices : list of int
+        Traces whose ``x`` is ``index``.
+    index : pandas.DatetimeIndex
+        Dates of the traces.
+
+    Returns
+    -------
+    pandas.DatetimeIndex or None
+        The value to use as ``x`` when restyling these traces: ``None`` (Plotly then
+        falls back to ``x0`` and ``dx``) if the index is a gap-free daily series, or
+        ``index`` itself (and the traces are left unchanged) otherwise.
+    """
+    steps = np.diff(index.values)
+    is_regular_daily = (
+        len(index) > 1
+        and not index.hasnans
+        and (steps == np.timedelta64(1, 'D')).all()
+    )
+    if not is_regular_daily:
+        return index
+    for idx in trace_indices:
+        fig.data[idx].update(x=None, x0=index[0], dx=86_400_000)  # 1 day in ms
+    return None
+
+
+def add_scaled_traces(fig: go.Figure, trace_indices: List[int]) -> Dict[str, List[int]]:
+    """Append hidden copies of some traces, transformed to every non-linear scale.
+
+    The copies are appended at the end of ``fig.data`` (so the index of the existing
+    traces does not change) with ``visible=False``. Plotly's legend ignores traces with
+    ``visible=False``, so toggling a legend group does not reveal them.
+
+    Parameters
+    ----------
+    fig : plotly.graph_objects.Figure
+        Figure to modify in place.
+    trace_indices : list of int
+        Indices of the traces (in linear scale) to copy. Their ``y`` values are
+        transformed with the functions in ``SCALES``; NaN stay NaN.
+
+    Returns
+    -------
+    dict
+        Scale label -> trace indices, in the same order as ``trace_indices``.
+        ``'Linear'`` maps to the original traces.
+    """
+    scaled = {}
+    for label, (transform, _) in SCALES.items():
+        if label == 'Linear':
+            scaled[label] = list(trace_indices)
+            continue
+        scaled[label] = []
+        for idx in trace_indices:
+            trace = fig.data[idx]
+            copy = type(trace)(trace)
+            copy.update(
+                y=transform(np.asarray(trace.y, dtype=float)),
+                visible=False
+            )
+            fig.add_trace(copy)
+            scaled[label].append(len(fig.data) - 1)
+    return scaled
+
+
+def create_scale_buttons(fig: go.Figure, scaled: Dict[str, List[int]]) -> List[Dict]:
+    """Buttons that switch the y-axis scale of the daily plot by trace visibility.
+
+    Each button shows the traces of one scale (with the visibility the linear traces
+    had when the figure was created, e.g. ``'legendonly'`` for simulations) and hides
+    the rest. The buttons change no data, so they do not interfere with the buttons
+    that change the data of the traces (meteorology).
+
+    Parameters
+    ----------
+    fig : plotly.graph_objects.Figure
+        Figure containing the traces.
+    scaled : dict
+        Output of ``add_scaled_traces``.
+
+    Returns
+    -------
+    list of dict
+        One button per scale, to be used in ``layout.updatemenus``.
+    """
+    default_visible = [
+        True if fig.data[idx].visible is None else fig.data[idx].visible
+        for idx in scaled['Linear']
+    ]
+    target_indices = [idx for indices in scaled.values() for idx in indices]
+    buttons = []
+    for label, (_, axis_title) in SCALES.items():
+        visible = []
+        for other in scaled:
+            if other == label:
+                visible += default_visible
+            else:
+                visible += [False] * len(scaled[other])
+        buttons.append(
+            dict(
+                label=label,
+                method='update',
+                args=[
+                    {'visible': visible},
+                    {'yaxis.type': 'linear', 'yaxis.title.text': axis_title},
+                    target_indices
+                ]
+            )
+        )
+    return buttons
+
+
+def scale_legend_script(scaled: Dict[str, List[int]]) -> str:
+    """JavaScript that keeps the legend on/off state when the y-axis scale changes.
+
+    Plotly buttons are static, so a scale button resets the visibility of the daily
+    traces to their defaults. This script (to be passed as ``post_script`` to
+    ``plotly.io.to_html``) remembers the visibility of the traces of the active scale
+    after every legend click, and re-applies it to the traces of the new scale after
+    a scale button is clicked. It only works in the exported HTML, not in notebooks.
+
+    Parameters
+    ----------
+    scaled : dict
+        Output of ``add_scaled_traces``.
+
+    Returns
+    -------
+    str
+        JavaScript code. ``{plot_id}`` is replaced by Plotly with the id of the plot.
+    """
+    script = """
+    (function() {
+        var gd = document.getElementById('{plot_id}');
+        var groups = __GROUPS__;  // scale label -> trace indices (same order)
+        if (!gd || !gd.on) { return; }
+        var visibility = function(i) {
+            var v = gd.data[i].visible;
+            return v === undefined ? true : v;
+        };
+        var current = 'Linear';
+        var saved = groups[current].map(visibility);
+
+        // legend clicks restyle the traces: remember the state of the active scale
+        gd.on('plotly_restyle', function() {
+            saved = groups[current].map(visibility);
+        });
+
+        // a scale button has just shown its traces with the default visibility:
+        // apply the remembered state instead
+        gd.on('plotly_buttonclicked', function(event) {
+            var label = event.button.label;
+            if (!Object.prototype.hasOwnProperty.call(groups, label)) { return; }
+            current = label;
+            Plotly.restyle(gd, {visible: saved.slice()}, groups[label]);
+        });
+    })();
+    """
+    return script.replace('__GROUPS__', json.dumps(scaled))
